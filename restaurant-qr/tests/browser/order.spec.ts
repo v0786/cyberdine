@@ -91,6 +91,7 @@ test("mobile QR order, revision, KDS and checkout", async ({ browser }) => {
   await waiter.getByRole("button", { name: "Mark served" }).click();
   await expect(guest.getByText("served", { exact: true })).toBeVisible();
   await guest.getByRole("button", { name: "Request bill" }).click();
+  await waiter.getByRole("link", { name: "Management", exact: true }).click();
   await waiter.getByRole("link", { name: "Bills", exact: true }).click();
   await waiter.getByRole("button", { name: "Finalize bill" }).click();
   await waiter.getByLabel("Payment method").selectOption("upi");

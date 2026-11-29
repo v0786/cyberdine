@@ -75,7 +75,7 @@ export function Welcome() {
           background: "#eff2e9",
         }}
       >
-        <Link to="/demo/menu">Open app: Menu · KDS · Management →</Link>
+        <Link to="/start">Open guest, management or kitchen →</Link>
         <Link to="/login">Staff sign in</Link>
       </div>
       <section ref={hero} className="splash welcome-hero" id="intro">

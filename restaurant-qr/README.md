@@ -73,3 +73,17 @@ Open `/app` or `/demo/menu` for a connected Menu, KDS and Management workspace.
 - **Management** (`/demo/management`): order value, active/served counts, order history and menu availability controls.
 
 This clearly labelled demo uses tab-scoped session storage and needs no credentials. Refresh retains the demo in the same tab. It does not synchronize between devices or tabs, collect payments, or calculate actual profit. Demo data never touches Supabase. Existing authenticated `/server`, `/server/kds`, `/admin` and QR guest routes remain the live operations workspace, with their existing database permission checks. Use the welcome-page staff sign-in link for those routes.
+
+## Separate live experiences and cache behavior
+
+- `/start`: chooser for the three independent experiences.
+- `/guest`: table-link entry; a printed `/menu/:tableToken` QR goes directly to the guest menu. Guests never see staff navigation.
+- `/management` (also `/app`): authenticated management app, with table occupancy, approvals, service requests and open bill totals. Existing floor, billing and admin paths remain compatible.
+- `/kds`: focused, authenticated kitchen website with station filtering, completed-ticket visibility, manual refresh and fullscreen mode. Kitchen users cannot access management data; server-side RPC authorization remains authoritative.
+- Install the management PWA from your browser, or use the Android demo under `../android-management`.
+
+A single authoritative Supabase database stores orders, kitchen tickets and bills. Do not duplicate mutable order records into independent databases. Staff views retain small restaurant/role-scoped memory caches (max 40 entries), not persisted business-data copies. Sign-out/user changes and successful staff mutations clear the cache. Realtime tenant update signals trigger coalesced reads; KDS has a five-second polling fallback and the floor uses 15 seconds. With a healthy realtime connection, these views only perform a fallback safety read after 60 seconds without a successful read. Reports refresh every 60 seconds. Polling pauses in hidden tabs and refreshes on return/reconnection. Requests do not overlap inside a query; pending changes trigger one follow-up. RPC requests time out after 15 seconds. Guest status polls every five seconds because unauthenticated guests cannot subscribe to staff channels.
+
+Offline mutations are rejected instead of queued blindly. Cached views remain visible with a connectivity warning. This is an online ordering system; offline ordering is not supported.
+
+Validation: browser tests cover the guest → waiter approval → KDS → served → external payment record flow using real SQL in a test transport, separate roles, 360/768/1440px layouts, sign-in return destinations, cache reuse, offline warning and guest/staff separation. These tests do not substitute for live Supabase Auth/Realtime or physical Android verification. The live database initially has no staff accounts; provision manager/kitchen accounts before live acceptance. Vercel project-wide SSO also needs explicit owner approval before public guest access can be enabled.

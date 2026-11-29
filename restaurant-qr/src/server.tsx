@@ -102,7 +102,10 @@ export function FloorPage({
     [member],
   );
   const load = useCallback(() => call<Floor>("floor"), [call]);
-  const q = useQuery(load, member.id);
+  const q = useQuery(load, member.id, 15000, {
+    cacheKey: "floor:" + member.role,
+    staleTime: 10000,
+  });
   const action = useAction(q.refresh);
   const [scan, setScan] = useState(false);
   const [pin, showPin] = useState<{ id: string; code: string }>();
@@ -124,7 +127,7 @@ export function FloorPage({
         <>
           <div className="row">
             <div>
-              <h1>Dining floor</h1>
+              <h1>Restaurant management</h1>
               <p>
                 {data.tables.filter((x) => x.session).length} occupied of{" "}
                 {data.tables.length} tables
@@ -134,6 +137,49 @@ export function FloorPage({
               {scan ? "Close camera" : "Scan a table"}
             </button>
           </div>
+          <div className="management-metrics" aria-label="Service overview">
+            <article className="panel">
+              <small>Occupied tables</small>
+              <strong>
+                {data.tables.filter((t) => t.session).length} /{" "}
+                {data.tables.length}
+              </strong>
+            </article>
+            <article className="panel">
+              <small>Pending approvals</small>
+              <strong>
+                {data.tables.reduce(
+                  (n, t) =>
+                    n + t.orders.filter((o) => o.status === "pending").length,
+                  0,
+                )}
+              </strong>
+            </article>
+            <article className="panel">
+              <small>Open table total</small>
+              <strong>
+                {money(
+                  data.tables.reduce((n, t) => n + t.totals.total, 0),
+                  currency,
+                )}
+              </strong>
+            </article>
+            <article className="panel">
+              <small>Service requests</small>
+              <strong>
+                {data.tables.reduce((n, t) => n + t.requests.length, 0)}
+              </strong>
+            </article>
+          </div>
+          <p className="sync-note">
+            {q.sync === "realtime"
+              ? "Live updates connected"
+              : "Refreshing automatically"}{" "}
+            ·{" "}
+            <button className="quiet" onClick={q.refresh}>
+              Refresh now
+            </button>
+          </p>
           {scan && (
             <Scanner
               onRead={(qr) =>
@@ -828,9 +874,13 @@ export function KDS({ member }: { member: Membership }) {
     [member],
   );
   const load = useCallback(() => call<Ticket[]>("kds"), [call]),
-    q = useQuery(load, member.id),
+    q = useQuery(load, member.id, 5000, {
+      cacheKey: "kds:" + member.role,
+      staleTime: 3000,
+    }),
     action = useAction(q.refresh);
   const [station, setStation] = useState("");
+  const [showCompleted, setShowCompleted] = useState(false);
   const tickets = q.data ?? [];
   const cancelled = new Map<string, number>();
   for (const ticket of tickets) {
@@ -839,6 +889,22 @@ export function KDS({ member }: { member: Membership }) {
       cancelled.set(line.line, (cancelled.get(line.line) ?? 0) - line.quantity);
     }
   }
+  const statusOf = (t: Ticket) => {
+    const states = t.items
+      .filter((x) => x.quantity > (cancelled.get(x.line) ?? 0))
+      .map((x) => t.states[x.line] ?? "new");
+    return t.kind === "cancellation"
+      ? "cancellation"
+      : states.length === 0
+        ? "cancelled"
+        : states.every((x) => x === "served")
+          ? "served"
+          : states.every((x) => x === "ready" || x === "served")
+            ? "ready"
+            : states.some((x) => x !== "new")
+              ? "preparing"
+              : "new";
+  };
   const stations = [
     ...new Set(tickets.flatMap((x) => x.items.map((l) => l.station))),
   ].sort();
@@ -860,27 +926,56 @@ export function KDS({ member }: { member: Membership }) {
         </label>
       </div>
       <ErrorNote>{q.error || action.error}</ErrorNote>
+      <div className="row kds-toolbar">
+        <p role="status" className="sync-note">
+          {q.sync === "realtime"
+            ? "● Realtime connected"
+            : "Auto refresh · realtime reconnecting"}
+          {q.updatedAt
+            ? " · Updated " + new Date(q.updatedAt).toLocaleTimeString()
+            : ""}
+        </p>
+        <div className="actions">
+          <label className="check">
+            <input
+              type="checkbox"
+              checked={showCompleted}
+              onChange={(e) => setShowCompleted(e.target.checked)}
+            />
+            Show completed
+          </label>
+          <button className="secondary" onClick={q.refresh}>
+            Refresh tickets
+          </button>
+          <button
+            className="secondary"
+            onClick={() => {
+              if (document.fullscreenElement)
+                void document.exitFullscreen().catch(() => {});
+              else
+                void document.documentElement
+                  .requestFullscreen?.()
+                  .catch(() => {});
+            }}
+          >
+            Full screen
+          </button>
+        </div>
+      </div>
       {q.loading && <p>Loading tickets…</p>}
       <div className="floor">
         {[...tickets]
           .sort((a, b) => a.table.localeCompare(b.table) || a.number - b.number)
           .filter((t) => !station || t.items.some((x) => x.station === station))
           .map((t) => {
-            const states = t.items
-              .filter((x) => x.quantity > (cancelled.get(x.line) ?? 0))
-              .map((x) => t.states[x.line] ?? "new");
-            const status =
-              t.kind === "cancellation"
-                ? "cancellation"
-                : states.length === 0
-                  ? "cancelled"
-                  : states.every((x) => x === "served")
-                    ? "served"
-                    : states.every((x) => x === "ready" || x === "served")
-                      ? "ready"
-                      : states.some((x) => x !== "new")
-                        ? "preparing"
-                        : "new";
+            const status = statusOf(t);
+            if (
+              !showCompleted &&
+              (status === "served" ||
+                status === "cancelled" ||
+                (t.kind === "cancellation" && t.acknowledged))
+            )
+              return null;
             return (
               <article className={"panel kot " + t.kind} key={t.id}>
                 <div className="row">
@@ -986,9 +1081,16 @@ export function KDS({ member }: { member: Membership }) {
             );
           })}
       </div>
-      {!q.loading && !tickets.length && (
-        <p className="empty">No approved tickets right now.</p>
-      )}
+      {!q.loading &&
+        !tickets.some((t) => {
+          if (station && !t.items.some((x) => x.station === station))
+            return false;
+          if (showCompleted) return true;
+          return (
+            !["served", "cancelled"].includes(statusOf(t)) &&
+            !(t.kind === "cancellation" && t.acknowledged)
+          );
+        }) && <p className="empty">No approved tickets right now.</p>}
     </>
   );
 }

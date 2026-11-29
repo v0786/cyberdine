@@ -550,7 +550,8 @@ td {
   position: absolute;
   inset: 0;
   z-index: -1;
-  background: radial-gradient(ellipse at 90% 15%, #487456, transparent 65%), #122f26;
+  background:
+    radial-gradient(ellipse at 90% 15%, #487456, transparent 65%), #122f26;
 }
 .hero .eyebrow {
   display: inline-block;
@@ -694,4 +695,140 @@ td {
 }
 .dish-image-placeholder .image-placeholder-mark {
   width: 1.85rem;
+}
+
+/* Shared phone, tablet and desktop workspace rules. */
+html {
+  -webkit-text-size-adjust: 100%;
+}
+input,
+select,
+textarea {
+  font-size: 16px;
+}
+button,
+a,
+input,
+select,
+textarea {
+  touch-action: manipulation;
+}
+img {
+  max-width: 100%;
+}
+.panel,
+.floor > *,
+.compact > *,
+.row > * {
+  min-width: 0;
+}
+.panel p,
+.kot-line strong,
+.lines li,
+.notice {
+  overflow-wrap: anywhere;
+}
+.connection-banner {
+  margin: 0;
+  border-radius: 0;
+  position: sticky;
+  top: 0;
+  z-index: 20;
+}
+.portal {
+  padding-top: clamp(36px, 8vw, 100px) !important;
+}
+.portal h1 {
+  max-width: 850px;
+}
+.portal-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+  margin: 36px 0;
+}
+.portal-card {
+  text-decoration: none;
+  display: grid;
+  gap: 18px;
+  padding: 28px;
+}
+.portal-card > span {
+  color: #a47e42;
+  font-size: 13px;
+}
+.portal-card p {
+  line-height: 1.7;
+}
+.portal-card:hover {
+  border-color: #879c80;
+}
+.management-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin: 20px 0 10px;
+}
+.management-metrics strong {
+  display: block;
+  font:
+    30px Georgia,
+    serif;
+  margin-top: 12px;
+}
+.sync-note {
+  font-size: 12px;
+  margin-bottom: 14px;
+}
+.kds-toolbar {
+  margin: 16px 0;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 10px;
+}
+.kot {
+  border-top: 4px solid #b28b48;
+}
+@media (min-width: 1500px) {
+  .workspace {
+    width: min(100% - 4rem, 1600px);
+  }
+}
+@media (max-width: 760px) {
+  .portal-grid {
+    grid-template-columns: 1fr;
+  }
+  .management-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .staff-header .row {
+    align-items: flex-start;
+  }
+  .staff-header .actions {
+    gap: 8px;
+  }
+  .filters {
+    grid-template-columns: 1fr;
+  }
+  .hero {
+    padding-block: 28px;
+  }
+}
+@media (max-width: 380px) {
+  .shell {
+    width: calc(100% - 24px);
+  }
+  .panel {
+    padding: 12px;
+  }
+  .management-metrics strong {
+    font-size: 25px;
+  }
+}
+@supports (padding: env(safe-area-inset-bottom)) {
+  .sticky-cart {
+    bottom: max(10px, env(safe-area-inset-bottom));
+  }
+  .staff-header {
+    padding-top: max(12px, env(safe-area-inset-top));
+  }
 }

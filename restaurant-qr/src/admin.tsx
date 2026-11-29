@@ -30,7 +30,10 @@ export function Admin({ member }: { member: Membership }) {
     [member],
   );
   const load = useCallback(() => call<AdminData>("admin"), [call]);
-  const q = useQuery(load, member.id);
+  const q = useQuery(load, member.id, 30000, {
+    cacheKey: "admin:" + member.role,
+    staleTime: 15000,
+  });
   const [tab, setTab] = useState<AdminTab>("Menu"),
     [archived, showArchived] = useState(false);
   const action = useAction(q.refresh);
@@ -934,7 +937,11 @@ function Reports({
   currency: string;
 }) {
   const load = useCallback(() => call<History>("history"), [call]),
-    q = useQuery(load, member.id);
+    q = useQuery(load, member.id, 60000, {
+      cacheKey: "history:" + member.role,
+      staleTime: 30000,
+      realtime: false,
+    });
   const h = q.data;
   const date = (x: string) => new Date(x).toLocaleString("en-IN");
   const time = (a: string, b: string) =>

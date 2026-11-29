@@ -1,3 +1,5 @@
+import { Portal, GuestEntry } from "./portal";
+import { Connectivity } from "./connectivity";
 import { DemoApp } from "./demo";
 import { Welcome } from "./welcome";
 import { useCallback, useEffect, useState } from "react";
@@ -15,7 +17,7 @@ import {
 import type { Session } from "@supabase/supabase-js";
 import { Admin } from "./admin";
 import { Customer } from "./customer";
-import { db, rpc, type Membership, useQuery } from "./data";
+import { db, rpc, type Membership, useQuery, clearQueryCache } from "./data";
 import { FloorPage, KDS } from "./server";
 import { ErrorNote, submit, useAction } from "./ui";
 import "./style.css";
@@ -23,14 +25,28 @@ import "./style.css";
 function Login({ session }: { session: Session | null }) {
   const a = useAction(),
     navigate = useNavigate();
-  if (session) return <Navigate to="/server" replace />;
+  const location = useLocation();
+  const requested =
+    new URLSearchParams(location.search).get("next") || "/server";
+  const destination =
+    /^(\/management(?:\/[^?#]*)?|\/kds|\/server(?:\/[^?#]*)?|\/admin)$/.test(
+      requested,
+    )
+      ? requested
+      : "/management";
+  if (session) return <Navigate to={destination} replace />;
   return (
     <main className="shell center">
       <section className="panel login">
         <Link to="/" className="brand">
           Restaurant QR
         </Link>
-        <h1>Staff sign in</h1>
+        <h1>{destination === "/kds" ? "Kitchen sign in" : "Staff sign in"}</h1>
+        <p>
+          {destination === "/kds"
+            ? "Prepare orders in your kitchen workspace."
+            : "Your restaurant management workspace."}
+        </p>
         <ErrorNote>
           {a.error ||
             (!db
@@ -49,7 +65,7 @@ function Login({ session }: { session: Session | null }) {
                   });
                   if (error) throw error;
                 },
-                () => navigate("/server"),
+                () => navigate(destination),
               ),
           )}
         >
@@ -78,11 +94,19 @@ function StaffApp() {
     db ? undefined : null,
   );
   useEffect(() => {
-    const subscription = db?.auth.onAuthStateChange((_, s) => setSession(s));
+    let user: string | undefined;
+    const subscription = db?.auth.onAuthStateChange((event, s) => {
+      if (event === "SIGNED_OUT" || user !== s?.user.id) clearQueryCache();
+      user = s?.user.id;
+      setSession(s);
+    });
     return () => subscription?.data.subscription.unsubscribe();
   }, []);
   if (
-    !["/login", "/admin", "/server"].includes(location.pathname) &&
+    !["/login", "/admin", "/server", "/kds", "/management"].includes(
+      location.pathname,
+    ) &&
+    !location.pathname.startsWith("/management/") &&
     !location.pathname.startsWith("/server/")
   ) {
     return (
@@ -99,22 +123,35 @@ function StaffApp() {
       </main>
     );
   if (location.pathname === "/login") return <Login session={session} />;
-  if (!session) return <Navigate to="/login" replace />;
+  if (!session)
+    return (
+      <Navigate
+        to={"/login?next=" + encodeURIComponent(location.pathname)}
+        replace
+      />
+    );
   return <Workspace key={session.user.id} />;
 }
 function Workspace() {
   const load = useCallback(() => rpc<Membership[]>("staff", "memberships"), []);
-  const q = useQuery(load, undefined, 15000);
+  const q = useQuery(load, undefined, 60000, {
+    cacheKey: "memberships",
+    staleTime: 15000,
+    realtime: false,
+  });
   const [tenant, setTenant] = useState("");
   const location = useLocation(),
     signOut = useAction();
   const selected = q.data?.find((m) => m.id === tenant) ?? q.data?.[0];
+  const kitchenOnly = location.pathname === "/kds";
   return (
     <>
+      <Connectivity />
       <header className="staff-header">
         <div className="shell row">
-          <Link className="brand" to="/server">
+          <Link className="brand" to={kitchenOnly ? "/kds" : "/management"}>
             {selected?.name ?? "Restaurant QR"}
+            {kitchenOnly ? " · Kitchen" : " · Management"}
           </Link>
           <div className="actions">
             {(q.data?.length ?? 0) > 1 && (
@@ -158,25 +195,37 @@ function Workspace() {
         {selected && (
           <div key={selected.id + selected.role}>
             <nav className="staff-nav" aria-label="Staff navigation">
-              {selected.role !== "kitchen" && (
+              {kitchenOnly && selected.role !== "kitchen" && (
+                <NavLink to="/management">Management</NavLink>
+              )}
+              {!kitchenOnly && selected.role !== "kitchen" && (
                 <>
-                  <NavLink end to="/server">
-                    Floor
+                  <NavLink end to="/management">
+                    Management
                   </NavLink>
                   <NavLink to="/server/approvals">Approvals</NavLink>
                   <NavLink to="/server/bills">Bills</NavLink>
                 </>
               )}
-              <NavLink to="/server/kds">KDS</NavLink>
-              {selected.role === "manager" && (
+              <NavLink to="/kds">KDS</NavLink>
+              {!kitchenOnly && selected.role === "manager" && (
                 <NavLink to="/admin">Admin</NavLink>
               )}
             </nav>
             {selected.role === "kitchen" &&
-            location.pathname !== "/server/kds" ? (
-              <Navigate to="/server/kds" replace />
+            !["/server/kds", "/kds"].includes(location.pathname) ? (
+              <Navigate to="/kds" replace />
             ) : (
               <Routes>
+                <Route
+                  path="/management"
+                  element={<FloorPage member={selected} mode="floor" />}
+                />
+                <Route
+                  path="/management/settings"
+                  element={<Admin member={selected} />}
+                />
+                <Route path="/kds" element={<KDS member={selected} />} />
                 <Route
                   path="/server"
                   element={<FloorPage member={selected} mode="floor" />}
@@ -216,7 +265,9 @@ createRoot(document.getElementById("root")!).render(
     <Routes>
       <Route path="/" element={<Welcome />} />
       <Route path="/demo/*" element={<DemoApp />} />
-      <Route path="/app" element={<Navigate to="/demo/menu" replace />} />
+      <Route path="/app" element={<Navigate to="/management" replace />} />
+      <Route path="/start" element={<Portal />} />
+      <Route path="/guest" element={<GuestEntry />} />
       <Route path="/menu/:tableToken" element={<Customer />} />
       <Route path="/*" element={<StaffApp />} />
     </Routes>

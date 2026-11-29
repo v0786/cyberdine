@@ -1,3 +1,4 @@
+import { Connectivity } from "./connectivity";
 import { useCallback, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
 import {
@@ -28,19 +29,31 @@ export function Customer() {
   return <MenuPage key={qr} qr={qr} />;
 }
 function MenuPage({ qr }: { qr: string }) {
-  const [token, setToken] = useState(
-    () => sessionStorage.getItem("dining:" + qr) ?? "",
-  );
+  const [token, setToken] = useState(() => {
+    try {
+      return sessionStorage.getItem("dining:" + qr) ?? "";
+    } catch {
+      return "";
+    }
+  });
   const [items, setItems] = useState<Selection[]>([]);
   const [tab, setTab] = useState<"menu" | "cart" | "orders">("menu");
   const [notice, setNotice] = useState("");
   const request = useRef(crypto.randomUUID());
   const save = (value: string) => {
-    sessionStorage.setItem("dining:" + qr, value);
+    try {
+      sessionStorage.setItem("dining:" + qr, value);
+    } catch {
+      /* Keep guest access in memory if browser storage is blocked. */
+    }
     setToken(value);
   };
   const forget = useCallback(() => {
-    sessionStorage.removeItem("dining:" + qr);
+    try {
+      sessionStorage.removeItem("dining:" + qr);
+    } catch {
+      /* Storage is optional. */
+    }
     setToken("");
   }, [qr]);
   const loadMenu = useCallback(
@@ -61,7 +74,7 @@ function MenuPage({ qr }: { qr: string }) {
       throw e;
     }
   }, [token, forget]);
-  const view = useQuery(status);
+  const view = useQuery(status, undefined, 5000);
   const action = useAction(view.refresh);
   const catalog = menu.data;
   const update = (rows: Selection[]) => {
@@ -85,6 +98,7 @@ function MenuPage({ qr }: { qr: string }) {
   const orders = token ? (view.data?.orders ?? []) : [];
   return (
     <>
+      <Connectivity />
       <header className="hero">
         <div className="shell">
           <p className="eyebrow">{catalog.table}</p>

@@ -61,8 +61,14 @@ export function ErrorNote({ children }: { children?: ReactNode }) {
 export function useAction(refresh?: () => void) {
   const [busy, setBusy] = useState(false),
     [error, setError] = useState("");
+  const inFlight = useRef(false);
   async function run<T>(task: () => Promise<T>, after?: (result: T) => void) {
-    if (busy) return;
+    if (inFlight.current) return;
+    if (!navigator.onLine) {
+      setError("You are offline. Reconnect before submitting changes.");
+      return;
+    }
+    inFlight.current = true;
     setBusy(true);
     setError("");
     try {
@@ -73,6 +79,7 @@ export function useAction(refresh?: () => void) {
       setError(message(e));
       refresh?.();
     } finally {
+      inFlight.current = false;
       setBusy(false);
     }
   }

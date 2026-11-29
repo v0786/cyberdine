@@ -164,7 +164,9 @@ export async function rpc<T>(
   payload: object = {},
 ): Promise<T> {
   if (!db) throw new Error("Connect a Supabase project to use Restaurant QR.");
-  const { data, error } = await db.rpc("dining_" + scope, { action, payload });
+  const { data, error } = await db
+    .rpc("dining_" + scope, { action, payload })
+    .abortSignal(AbortSignal.timeout(15000));
   if (error?.code === "42501") throw new AccessDenied(error.message);
   if (error)
     throw new Error(
@@ -172,45 +174,125 @@ export async function rpc<T>(
     );
   if (data?.expired) throw new AccessExpired(data.error);
   if (data?.error) throw new Error(data.error);
+  if (
+    scope === "staff" &&
+    !["memberships", "floor", "kds", "admin", "history"].includes(action)
+  )
+    clearQueryCache();
   return data;
 }
 export const guest = <T>(a: string, p: object) => rpc<T>("customer", a, p);
+type QueryOptions = {
+  cacheKey?: string;
+  staleTime?: number;
+  realtime?: boolean;
+};
+type CachedQuery = { value: unknown; updatedAt: number };
+// Memory only: no orders, bills or staff data are persisted in browser storage.
+const queryCache = new Map<string, CachedQuery>();
+let cacheEpoch = 0;
+export function clearQueryCache() {
+  cacheEpoch += 1;
+  queryCache.clear();
+}
 export function useQuery<T>(
   load: () => Promise<T>,
   tenant?: string,
-  period = 5000,
+  period = 15000,
+  options: QueryOptions = {},
 ) {
-  const [data, setData] = useState<T>();
+  const { cacheKey, staleTime = 10000, realtime = true } = options;
+  const identity = `${tenant ?? "guest"}:${cacheKey ?? "uncached"}`;
+  const cached = cacheKey ? queryCache.get(identity) : undefined;
+  const [snapshot, setSnapshot] = useState<{
+    identity: string;
+    value?: T;
+    updatedAt: number;
+  }>(() => ({
+    identity,
+    value: cached?.value as T | undefined,
+    updatedAt: cached?.updatedAt ?? 0,
+  }));
   const [error, setError] = useState("");
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!cached);
+  const [sync, setSync] = useState<"connecting" | "realtime" | "polling">(
+    "connecting",
+  );
   const [version, reload] = useState(0);
   const refresh = useCallback(() => reload((x) => x + 1), []);
   useEffect(() => {
+    let live = false;
     let active = true,
-      sequence = 0;
+      running = false,
+      queued = false;
+    let debounce: number | undefined;
+    const client = db;
+    const entry = cacheKey ? queryCache.get(identity) : undefined;
+    let lastSuccess = entry?.updatedAt ?? 0;
     const update = async () => {
-      const current = ++sequence;
+      if (!active || !navigator.onLine) return;
+      if (running) {
+        queued = true;
+        return;
+      }
+      running = true;
       try {
+        const epoch = cacheEpoch;
         const value = await load();
-        if (active && current === sequence) {
-          setData(value);
-          setError("");
+        if (!active) return;
+        lastSuccess = Date.now();
+        if (cacheKey && epoch === cacheEpoch) {
+          if (queryCache.size >= 40 && !queryCache.has(identity))
+            queryCache.delete(queryCache.keys().next().value!);
+          queryCache.set(identity, { value, updatedAt: lastSuccess });
         }
+        setSnapshot({ identity, value, updatedAt: lastSuccess });
+        setError("");
       } catch (e) {
-        if (active && current === sequence) {
+        if (active) {
           setError(message(e));
-          if (e instanceof AccessDenied) setData(undefined);
+          if (e instanceof AccessDenied || e instanceof AccessExpired) {
+            queryCache.delete(identity);
+            setSnapshot({ identity, updatedAt: 0 });
+          }
         }
       } finally {
-        if (active && current === sequence) setLoading(false);
+        running = false;
+        if (active) {
+          setLoading(false);
+          if (queued) {
+            queued = false;
+            debounce = window.setTimeout(() => void update(), 200);
+          }
+        }
       }
     };
-    void update();
-    const timer = window.setInterval(update, period);
-    window.addEventListener("online", update);
-    const client = db;
+    const schedule = () => {
+      window.clearTimeout(debounce);
+      debounce = window.setTimeout(() => void update(), 200);
+    };
+    const resume = () => {
+      if (!document.hidden && Date.now() - lastSuccess >= staleTime) schedule();
+    };
+    if (version || !entry || Date.now() - entry.updatedAt >= staleTime)
+      void update();
+    else {
+      setSnapshot({
+        identity,
+        value: entry.value as T,
+        updatedAt: entry.updatedAt,
+      });
+      setLoading(false);
+    }
+    const timer = window.setInterval(() => {
+      if (!document.hidden && (!live || Date.now() - lastSuccess >= 60000))
+        void update();
+    }, period);
+    window.addEventListener("online", schedule);
+    window.addEventListener("focus", resume);
+    document.addEventListener("visibilitychange", resume);
     const channel =
-      tenant && client
+      tenant && client && realtime
         ? client
             .channel("dining-" + crypto.randomUUID())
             .on(
@@ -221,20 +303,35 @@ export function useQuery<T>(
                 table: "dining_updates",
                 filter: "restaurant_id=eq." + tenant,
               },
-              update,
+              schedule,
             )
-            .subscribe((s) => {
-              if (s === "SUBSCRIBED") void update();
+            .subscribe((status) => {
+              if (!active) return;
+              live = status === "SUBSCRIBED";
+              setSync(live ? "realtime" : "polling");
+              if (status === "SUBSCRIBED") resume();
             })
         : null;
+    if (!channel) setSync("polling");
     return () => {
       active = false;
       window.clearInterval(timer);
-      window.removeEventListener("online", update);
+      window.clearTimeout(debounce);
+      window.removeEventListener("online", schedule);
+      window.removeEventListener("focus", resume);
+      document.removeEventListener("visibilitychange", resume);
       if (channel && client) void client.removeChannel(channel);
     };
-  }, [load, tenant, period, version]);
-  return { data, error, loading, refresh };
+  }, [load, tenant, period, version, cacheKey, identity, staleTime, realtime]);
+  const current = snapshot.identity === identity ? snapshot : undefined;
+  return {
+    data: current?.value,
+    error,
+    loading: !current ? true : loading,
+    refresh,
+    updatedAt: current?.updatedAt ?? 0,
+    sync,
+  };
 }
 export const message = (error: unknown) =>
   error instanceof Error ? error.message : "Request failed. Try again.";
