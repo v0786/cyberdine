@@ -66,6 +66,18 @@ export function Welcome() {
 
   return (
     <main className="welcome">
+      <div
+        style={{
+          padding: "16px 24px",
+          display: "flex",
+          justifyContent: "center",
+          gap: 20,
+          background: "#eff2e9",
+        }}
+      >
+        <Link to="/demo/menu">Open app: Menu · KDS · Management →</Link>
+        <Link to="/login">Staff sign in</Link>
+      </div>
       <section ref={hero} className="splash welcome-hero" id="intro">
         <div className="parallax-layer parallax-back" aria-hidden="true" />
         <div className="parallax-layer parallax-front" aria-hidden="true" />

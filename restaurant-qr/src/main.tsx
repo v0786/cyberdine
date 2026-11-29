@@ -1,3 +1,4 @@
+import { DemoApp } from "./demo";
 import { Welcome } from "./welcome";
 import { useCallback, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -214,6 +215,8 @@ createRoot(document.getElementById("root")!).render(
   <BrowserRouter>
     <Routes>
       <Route path="/" element={<Welcome />} />
+      <Route path="/demo/*" element={<DemoApp />} />
+      <Route path="/app" element={<Navigate to="/demo/menu" replace />} />
       <Route path="/menu/:tableToken" element={<Customer />} />
       <Route path="/*" element={<StaffApp />} />
     </Routes>

@@ -63,3 +63,13 @@ The demo uses the dedicated Supabase project `jzynfxigxjqxthknnyqh` and the Verc
 ## Template branding
 
 The landing page displays `{ RESTAURANT NAME }` and `{ RESTAURANT IMAGE }` until you set the optional `VITE_RESTAURANT_NAME` and `VITE_RESTAURANT_IMAGE_URL` variables and rebuild. Set the customer menu name under Admin → Settings and add each dish image in its menu editor. A dish without a configured photo displays `{ DISH IMAGE }`.
+
+## Three-screen interactive demo
+
+Open `/app` or `/demo/menu` for a connected Menu, KDS and Management workspace.
+
+- **Menu**: category/search filters, quantities, table selection, kitchen notes and order submission.
+- **KDS** (`/demo/kds`): New → Preparing → Ready → Served tickets, with a table filter.
+- **Management** (`/demo/management`): order value, active/served counts, order history and menu availability controls.
+
+This clearly labelled demo uses tab-scoped session storage and needs no credentials. Refresh retains the demo in the same tab. It does not synchronize between devices or tabs, collect payments, or calculate actual profit. Demo data never touches Supabase. Existing authenticated `/server`, `/server/kds`, `/admin` and QR guest routes remain the live operations workspace, with their existing database permission checks. Use the welcome-page staff sign-in link for those routes.

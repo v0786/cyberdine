@@ -1,0 +1,585 @@
+.dine-app {
+  --ink: #242e29;
+  --soft: #f6f7f2;
+  --line: #e2e6dc;
+  --green: #304f3d;
+  min-height: 100vh;
+  background: var(--soft);
+  color: var(--ink);
+  font-family: Arial, sans-serif;
+  display: flex;
+}
+.dine-app a {
+  text-decoration: none;
+}
+.dine-sidebar {
+  width: 230px;
+  position: fixed;
+  inset: 0 auto 0 0;
+  padding: 36px 22px;
+  background: #fff;
+  border-right: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+}
+.dine-logo {
+  font-size: 25px;
+  font-weight: 800;
+  letter-spacing: -1px;
+}
+.dine-logo > span {
+  color: #a77f36;
+  font-size: 30px;
+}
+.dine-logo small {
+  font-size: 8px;
+  letter-spacing: 2px;
+  margin: 9px 0 52px;
+}
+.dine-overline {
+  font-size: 10px;
+  letter-spacing: 2px;
+  font-weight: 700;
+  color: #778273;
+  margin-bottom: 15px;
+}
+.dine-sidebar nav {
+  display: grid;
+  gap: 8px;
+  margin-top: 15px;
+}
+.dine-sidebar nav a {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 15px;
+  border-radius: 10px;
+  color: #637165;
+}
+.dine-sidebar nav a.active {
+  background: #eaf0e5;
+  color: #294b36;
+  font-weight: bold;
+}
+.dine-sidebar nav b {
+  margin-left: auto;
+  background: white;
+  padding: 3px 7px;
+  border-radius: 6px;
+  font-size: 11px;
+}
+.dine-sidebar-bottom {
+  margin-top: auto;
+  display: grid;
+  gap: 10px;
+  font-size: 12px;
+}
+.dine-body {
+  margin-left: 230px;
+  min-width: 0;
+  flex: 1;
+}
+.dine-topbar {
+  height: 76px;
+  background: white;
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0 42px;
+  font-size: 12px;
+  color: #657164;
+}
+.dine-topbar i {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  background: #6b9253;
+  border-radius: 100%;
+  margin-right: 9px;
+}
+.dine-demo-label {
+  border: 1px solid var(--line);
+  padding: 8px 13px;
+  border-radius: 25px;
+}
+.dine-content {
+  max-width: 1600px;
+  margin: auto;
+  padding: 24px 42px 60px;
+}
+.dine-demo-note {
+  font-size: 12px;
+  line-height: 1.6;
+  margin-bottom: 12px;
+}
+.dine-content > [role="status"] {
+  font-size: 13px;
+  color: #365b36;
+  min-height: 16px;
+}
+.dine-title {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 22px;
+  margin: 25px 0 35px;
+}
+.dine-title h1 {
+  font-size: clamp(30px, 3.4vw, 48px);
+  margin: 10px 0 14px;
+  max-width: 650px;
+}
+.dine-title p {
+  line-height: 1.5;
+}
+.dine-pill {
+  display: inline-block;
+  white-space: nowrap;
+  font-size: 11px;
+  border-radius: 30px;
+  padding: 9px 13px;
+  background: #eaf0e5;
+  color: #34573d;
+}
+.dine-menu-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: 28px;
+}
+.dine-app label {
+  font-size: 12px;
+  display: grid;
+  gap: 8px;
+  font-weight: 600;
+}
+.dine-app input,
+.dine-app select,
+.dine-app textarea {
+  width: 100%;
+  border: 1px solid #d7ded2;
+  background: white;
+  border-radius: 8px;
+  padding: 12px;
+  font: inherit;
+  color: var(--ink);
+  min-height: 44px;
+}
+.dine-app textarea {
+  min-height: 74px;
+  resize: vertical;
+}
+.dine-search input {
+  max-width: 470px;
+}
+.dine-categories {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 22px 0;
+}
+.dine-app button {
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  min-height: 44px;
+  border: 1px solid #d5dfcf;
+  border-radius: 8px;
+  padding: 10px 15px;
+  background: white;
+  color: #35553b;
+}
+.dine-app button:hover {
+  background: #eaf0e5;
+}
+.dine-app button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.dine-app :focus-visible {
+  outline: 3px solid #ba914b;
+  outline-offset: 3px;
+}
+.dine-categories button[aria-pressed="true"],
+.dine-app .dine-primary {
+  background: var(--green);
+  color: #fff;
+  border-color: var(--green);
+}
+.dine-dishes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+}
+.dine-dish {
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  overflow: hidden;
+}
+.dine-food {
+  height: 160px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 76px;
+  position: relative;
+  background: radial-gradient(ellipse at center, #fff9e8, #e7d8bd);
+  text-shadow: 0 12px 18px #7c683955;
+}
+.dine-food-2,
+.dine-food-6 {
+  background: radial-gradient(ellipse at center, #fff3ce, #e8d99c);
+}
+.dine-food-3,
+.dine-food-4 {
+  background: radial-gradient(ellipse at center, #f7e9d9, #d9c3aa);
+}
+.dine-food span {
+  position: absolute;
+  left: 12px;
+  top: 12px;
+  font-size: 10px;
+  padding: 6px 10px;
+  background: #ffffffd9;
+  border-radius: 20px;
+  text-shadow: none;
+}
+.dine-dish-copy {
+  padding: 18px;
+}
+.dine-dish-copy small {
+  font-size: 9px;
+  letter-spacing: 1px;
+  color: #648052;
+}
+.dine-dish h2 {
+  font-family: Georgia, serif;
+  font-size: 22px;
+  margin: 10px 0;
+}
+.dine-dish p {
+  font-size: 12px;
+  line-height: 1.6;
+  min-height: 40px;
+  margin-bottom: 14px;
+}
+.dine-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.dine-cart {
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 24px;
+  align-self: start;
+  position: sticky;
+  top: 24px;
+  display: grid;
+  gap: 18px;
+}
+.dine-cart h2 {
+  font-size: 28px;
+}
+.dine-cart-line {
+  display: grid;
+  gap: 10px;
+  font-size: 13px;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 15px;
+}
+.dine-counter {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.dine-counter button {
+  padding: 4px 10px;
+  min-width: 34px;
+}
+.dine-total {
+  border-top: 1px solid var(--line);
+  padding-top: 18px;
+}
+.dine-cart small {
+  font-size: 11px;
+  line-height: 1.5;
+}
+.dine-empty {
+  padding: 26px 8px;
+  font-size: 13px;
+  line-height: 1.8;
+  text-align: center;
+  color: #7a8477;
+}
+.dine-board {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+}
+.dine-column {
+  background: #ecefe7;
+  border-radius: 14px;
+  padding: 18px;
+  min-height: 400px;
+}
+.dine-column > h2 {
+  display: flex;
+  align-items: center;
+  font:
+    600 15px Arial,
+    sans-serif;
+  gap: 8px;
+  margin: 6px 0 25px;
+}
+.dine-column h2 b {
+  margin-left: auto;
+  font-size: 12px;
+  color: #737d6e;
+}
+.dine-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #ad8740;
+}
+.dot-1 {
+  background: #5879a5;
+}
+.dot-2 {
+  background: #54815c;
+}
+.dine-ticket {
+  background: white;
+  border: 1px solid var(--line);
+  border-top: 3px solid #a28c53;
+  border-radius: 10px;
+  padding: 20px;
+  margin-bottom: 15px;
+}
+.dine-ticket > small {
+  font-size: 10px;
+  margin: 10px 0;
+}
+.dine-ticket ul {
+  list-style: none;
+  padding: 16px 0;
+  display: grid;
+  gap: 12px;
+  font-size: 13px;
+  border-top: 1px dashed var(--line);
+}
+.dine-ticket li b {
+  margin-right: 6px;
+  color: #758069;
+}
+.dine-ticket button {
+  width: 100%;
+  margin-top: 10px;
+}
+.dine-notes {
+  background: #fff6dc;
+  padding: 10px;
+  font-size: 12px;
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+}
+.dine-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 16px;
+  margin-bottom: 24px;
+}
+.dine-metric,
+.dine-panel {
+  background: white;
+  border: 1px solid var(--line);
+  padding: 24px;
+  border-radius: 12px;
+}
+.dine-metric p {
+  font-size: 12px;
+  margin-bottom: 15px;
+}
+.dine-metric strong {
+  font:
+    34px Georgia,
+    serif;
+}
+.dine-panel {
+  margin-top: 24px;
+}
+.dine-panel h2 {
+  margin-bottom: 18px;
+}
+.dine-panel > p {
+  font-size: 12px;
+}
+.dine-table-wrap {
+  overflow: auto;
+}
+.dine-app table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+.dine-app th,
+.dine-app td {
+  text-align: left;
+  padding: 16px 12px;
+  border-bottom: 1px solid var(--line);
+}
+.dine-app th {
+  color: #74806f;
+  font-weight: 500;
+}
+.dine-availability {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px 36px;
+  margin-top: 24px;
+}
+.dine-availability strong {
+  font-size: 13px;
+}
+.dine-availability small {
+  font-size: 11px;
+  margin-top: 7px;
+}
+.dine-availability button {
+  min-width: 100px;
+}
+.dine-app [role="switch"][aria-checked="true"] {
+  background: #eaf0e5;
+}
+@media (min-width: 1500px) {
+  .dine-dishes {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 1100px) {
+  .dine-sidebar {
+    width: 190px;
+    padding: 28px 16px;
+  }
+  .dine-body {
+    margin-left: 190px;
+  }
+  .dine-content {
+    padding: 24px;
+  }
+  .dine-menu-layout {
+    grid-template-columns: minmax(0, 1fr) 260px;
+    gap: 18px;
+  }
+  .dine-cart {
+    padding: 18px;
+  }
+  .dine-title {
+    align-items: start;
+  }
+  .dine-board {
+    gap: 12px;
+  }
+  .dine-column {
+    padding: 12px;
+  }
+  .dine-ticket {
+    padding: 14px;
+  }
+  .dine-metrics {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+@media (max-width: 800px) {
+  .dine-app {
+    display: block;
+  }
+  .dine-sidebar {
+    position: static;
+    width: auto;
+    padding: 18px 20px;
+  }
+  .dine-logo {
+    font-size: 22px;
+  }
+  .dine-logo small,
+  .dine-sidebar > .dine-overline,
+  .dine-sidebar-bottom {
+    display: none;
+  }
+  .dine-sidebar nav {
+    display: flex;
+    gap: 8px;
+    margin-top: 18px;
+  }
+  .dine-sidebar nav a {
+    flex: 1;
+    justify-content: center;
+    padding: 12px 6px;
+    font-size: 12px;
+    gap: 6px;
+  }
+  .dine-sidebar nav b {
+    margin-left: 0;
+  }
+  .dine-body {
+    margin-left: 0;
+  }
+  .dine-topbar {
+    height: 52px;
+    padding: 0 20px;
+  }
+  .dine-content {
+    padding: 20px 16px 40px;
+  }
+  .dine-title {
+    flex-direction: column;
+    margin: 20px 0 26px;
+  }
+  .dine-menu-layout {
+    grid-template-columns: 1fr;
+  }
+  .dine-cart {
+    position: static;
+  }
+  .dine-board {
+    grid-template-columns: 1fr;
+  }
+  .dine-column {
+    min-height: 180px;
+  }
+  .dine-availability {
+    grid-template-columns: 1fr;
+  }
+  .dine-food {
+    height: 135px;
+    font-size: 65px;
+  }
+  .dine-dish-copy {
+    padding: 13px;
+  }
+  .dine-dish h2 {
+    font-size: 19px;
+  }
+  .dine-dish p {
+    min-height: 58px;
+  }
+  .dine-metric {
+    padding: 18px;
+  }
+  .dine-metric strong {
+    font-size: 29px;
+  }
+  .dine-panel {
+    padding: 18px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dine-app * {
+    scroll-behavior: auto;
+  }
+}
