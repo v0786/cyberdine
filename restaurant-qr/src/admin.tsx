@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 import QRCode from "qrcode";
 import {
   age,
+  db,
   money,
   type AdminData,
   type Bill,
@@ -226,17 +227,25 @@ export function Admin({ member }: { member: Membership }) {
       {tab === "Staff" && (
         <div className="stack">
           <p>
-            Create or invite staff in Supabase Auth, then grant their restaurant
-            role here.
+            Add staff here and confirm once. Their login stays active on their
+            device until they sign out or their access is removed.
           </p>
           <section className="panel">
-            <h2>Add staff membership</h2>
-            <StaffEditor call={call} reload={q.refresh} />
+            <h2>Add staff</h2>
+            <StaffCreator restaurant={member.id} reload={q.refresh} />
           </section>
           {data.staff.map((p) => (
             <section className="panel" key={editorKey(p)}>
-              <h3>{p.email}</h3>
+              <h3>{p.name || p.email}</h3>
+              <p>
+                {p.email.endsWith("@staff.cyberdine.example")
+                  ? "Staff ID: " + p.email.split("@")[0]
+                  : p.email}
+              </p>
               <StaffEditor call={call} reload={q.refresh} profile={p} />
+              {p.email.endsWith("@staff.cyberdine.example") && (
+                <StaffPasswordReset restaurant={member.id} profile={p} />
+              )}
             </section>
           ))}
         </div>
@@ -804,6 +813,239 @@ function TableEditor({
     </section>
   );
 }
+type StaffCredentials = {
+  username: string;
+  password: string;
+  name: string;
+  role: string;
+};
+async function provisionStaff(body: object): Promise<StaffCredentials> {
+  if (!db) throw new Error("Staff setup is unavailable.");
+  const { data, error } = await db.functions.invoke("cyberdine-staff", {
+    body,
+  });
+  if (error) {
+    let detail = "Could not add staff. Please refresh and try again.";
+    try {
+      const response = await error.context?.json();
+      if (response?.error) detail = response.error;
+    } catch {
+      /* Use a safe fallback. */
+    }
+    throw new Error(detail);
+  }
+  if (data?.error) throw new Error(data.error);
+  return data;
+}
+function Credentials({
+  value,
+  onClose,
+}: {
+  value: StaffCredentials;
+  onClose: () => void;
+}) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <Modal title="Staff login ready" onClose={onClose}>
+      <p>
+        {value.name} · {value.role}
+      </p>
+      <label>
+        Staff ID
+        <input readOnly value={value.username} />
+      </label>
+      <label>
+        Password
+        <input readOnly value={value.password} />
+      </label>
+      <p>
+        Hand these details to this staff member. This password is shown only
+        here. You can reset it from the staff list.
+      </p>
+      <button
+        onClick={() =>
+          void navigator.clipboard
+            ?.writeText(
+              `CyberDine staff login\nStaff ID: ${value.username}\nPassword: ${value.password}`,
+            )
+            .then(() => setCopied(true))
+            .catch(() => setCopied(false))
+        }
+      >
+        {copied ? "Copied" : "Copy login details"}
+      </button>
+      <button className="secondary" onClick={onClose}>
+        Done
+      </button>
+    </Modal>
+  );
+}
+function StaffCreator({
+  restaurant,
+  reload,
+}: {
+  restaurant: string;
+  reload: () => void;
+}) {
+  const action = useAction();
+  const [review, setReview] = useState<{
+    name: string;
+    role: string;
+    mobile: string;
+    contact_email: string;
+    request: string;
+  }>();
+  const [credentials, setCredentials] = useState<StaffCredentials>();
+  const [formKey, setFormKey] = useState(0);
+  return (
+    <>
+      <form
+        key={formKey}
+        className="stack"
+        onSubmit={submit((p) =>
+          setReview({
+            name: str(p, "name"),
+            role: str(p, "role"),
+            mobile: str(p, "mobile"),
+            contact_email: str(p, "contact_email"),
+            request: crypto.randomUUID(),
+          }),
+        )}
+      >
+        <label>
+          Staff name
+          <input
+            name="name"
+            minLength={2}
+            maxLength={80}
+            required
+            autoComplete="name"
+          />
+        </label>
+        <label>
+          Role
+          <select name="role">
+            <option value="waiter">Waiter</option>
+            <option value="kitchen">Kitchen</option>
+            <option value="manager">Manager</option>
+          </select>
+        </label>
+        <label>
+          Mobile number (optional)
+          <input
+            name="mobile"
+            type="tel"
+            pattern="[+0-9 ()-]{8,20}"
+            maxLength={20}
+            autoComplete="tel"
+          />
+        </label>
+        <label>
+          Contact email (optional)
+          <input name="contact_email" type="email" maxLength={254} />
+        </label>
+        <button>Review staff</button>
+      </form>
+      {review && (
+        <Modal
+          title="Confirm new staff"
+          onClose={() => {
+            if (!action.busy) setReview(undefined);
+          }}
+        >
+          <p>
+            Add <strong>{review.name}</strong> as <strong>{review.role}</strong>{" "}
+            for this restaurant?
+          </p>
+          {review.mobile && <p>Mobile: {review.mobile}</p>}
+          {review.contact_email && <p>Contact email: {review.contact_email}</p>}
+          <ErrorNote>{action.error}</ErrorNote>
+          <button
+            disabled={action.busy}
+            onClick={() =>
+              void action.run(
+                () => provisionStaff({ restaurant, ...review }),
+                (result) => {
+                  setReview(undefined);
+                  setCredentials(result);
+                  setFormKey((n) => n + 1);
+                },
+              )
+            }
+          >
+            {action.busy ? "Adding staff…" : "Confirm and add staff"}
+          </button>
+        </Modal>
+      )}
+      {credentials && (
+        <Credentials
+          value={credentials}
+          onClose={() => {
+            setCredentials(undefined);
+            reload();
+          }}
+        />
+      )}
+    </>
+  );
+}
+function StaffPasswordReset({
+  restaurant,
+  profile,
+}: {
+  restaurant: string;
+  profile: Profile;
+}) {
+  const action = useAction();
+  const [confirm, setConfirm] = useState(false);
+  const [credentials, setCredentials] = useState<StaffCredentials>();
+  return (
+    <>
+      <button className="secondary" onClick={() => setConfirm(true)}>
+        Reset staff password
+      </button>
+      {confirm && (
+        <Modal
+          title="Reset staff password?"
+          onClose={() => {
+            if (!action.busy) setConfirm(false);
+          }}
+        >
+          <p>
+            Create a new password for {profile.name || profile.email}? Give the
+            new password to this staff member.
+          </p>
+          <ErrorNote>{action.error}</ErrorNote>
+          <button
+            disabled={action.busy}
+            onClick={() =>
+              void action.run(
+                () =>
+                  provisionStaff({
+                    action: "reset",
+                    restaurant,
+                    user_id: profile.user_id,
+                  }),
+                (result) => {
+                  setConfirm(false);
+                  setCredentials(result);
+                },
+              )
+            }
+          >
+            Confirm reset
+          </button>
+        </Modal>
+      )}
+      {credentials && (
+        <Credentials
+          value={credentials}
+          onClose={() => setCredentials(undefined)}
+        />
+      )}
+    </>
+  );
+}
 function StaffEditor({
   profile,
   call,
@@ -829,21 +1071,38 @@ function StaffEditor({
               email: str(p, "email"),
               role: str(p, "role") as Role,
               active: p.has("active"),
+              ...(profile?.name
+                ? {
+                    name: profile.name,
+                    mobile: profile.mobile,
+                    contact_email: profile.contact_email,
+                  }
+                : {}),
             },
           }),
         );
       })}
     >
-      <label>
-        Email
-        <input
-          type="email"
-          required
-          name="email"
-          readOnly={!!profile}
-          defaultValue={profile?.email}
-        />
-      </label>
+      {profile?.email.endsWith("@staff.cyberdine.example") ? (
+        <>
+          <input type="hidden" name="email" value={profile.email} />
+          <label>
+            Staff ID
+            <input readOnly value={profile.email.split("@")[0]} />
+          </label>
+        </>
+      ) : (
+        <label>
+          Email
+          <input
+            type="email"
+            required
+            name="email"
+            readOnly={!!profile}
+            defaultValue={profile?.email}
+          />
+        </label>
+      )}
       <label>
         Role
         <select name="role" defaultValue={profile?.role ?? "waiter"}>

@@ -122,6 +122,9 @@ export type Table = {
 };
 export type Floor = Catalog & { tables: Table[] };
 export type Profile = {
+  name?: string;
+  mobile?: string;
+  contact_email?: string;
   user_id: string;
   email: string;
   role: Role;

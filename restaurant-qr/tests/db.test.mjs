@@ -506,6 +506,82 @@ test("QR to settlement with role and tenant boundaries", async (t) => {
       await role(manager);
     },
   );
+  await t.test(
+    "registration is private, idempotent and cannot activate unpaid access",
+    async () => {
+      const details = {
+        type: "company",
+        company_name: "Test Hospitality",
+        owner_name: "Test Owner",
+        email: "owner@example.test",
+        mobile: "+919876543210",
+        branches: [
+          {
+            name: "Test Branch",
+            address: "123 Test Street",
+            city: "Mumbai",
+            state: "Maharashtra",
+            pincode: "400001",
+          },
+        ],
+      };
+      await role(null);
+      await assert.rejects(
+        rpc("registration", "save", { details }),
+        /permission denied/,
+      );
+      await role(manager);
+      await assert.rejects(
+        rpc("registration", "save", { details: { ...details, branches: [] } }),
+        /branches/,
+      );
+      const saved = await rpc("registration", "save", {
+        details,
+        status: "active",
+        monthly_price: 1,
+      });
+      assert.equal(saved.status, "pending_payment");
+      assert.equal(saved.monthly_price, 49900);
+      assert.equal(saved.payment_available, false);
+      assert.equal(
+        (await rpc("registration", "save", { details })).id,
+        saved.id,
+      );
+      await role(outsider);
+      assert.deepEqual(await rpc("registration", "get", {}), {});
+      await assert.rejects(
+        db.query("select * from dining.registrations"),
+        /permission denied/,
+      );
+      await role(manager);
+      await staff("staff", {
+        data: {
+          email: waiter + "@example.test",
+          name: "Test Waiter",
+          mobile: "+919876543210",
+          contact_email: "",
+          role: "waiter",
+          active: true,
+        },
+      });
+      assert.equal(
+        (await staff("admin")).staff.find((x) => x.user_id === waiter).name,
+        "Test Waiter",
+      );
+      await role(kitchen);
+      await assert.rejects(
+        staff("staff", {
+          data: {
+            email: waiter + "@example.test",
+            role: "manager",
+            active: true,
+          },
+        }),
+        /limited/,
+      );
+      await role(manager);
+    },
+  );
   const report = await staff("history");
   assert.equal(report.sales[0].total, 78435);
 });

@@ -15,6 +15,7 @@ for (const name of (await readdir("supabase/migrations")).sort()) {
 await db.exec(await readFile("supabase/seed.sql", "utf8"));
 const id = "11111111-1111-4111-8111-111111111111";
 const people = new Map();
+const passwords = new Map();
 for (const role of ["manager", "waiter", "kitchen"]) {
   const email = role + "@example.test",
     uid = randomUUID();
@@ -48,7 +49,10 @@ createServer(async (req, res) => {
   const body = raw ? JSON.parse(raw) : {};
   if (path === "/auth/v1/token") {
     const user = people.get(body.email);
-    if (!user || body.password !== "test-password")
+    if (
+      !user ||
+      body.password !== (passwords.get(body.email) ?? "test-password")
+    )
       return reply({ message: "Invalid credentials" }, 400);
     const header = Buffer.from(
       JSON.stringify({ alg: "HS256", typ: "JWT" }),
@@ -69,7 +73,10 @@ createServer(async (req, res) => {
   }
   if (path === "/auth/v1/logout") return reply({});
   const scope = path.match(/^\/rest\/v1\/rpc\/dining_(staff|customer)$/)?.[1];
-  if (!scope) return reply({ message: "Endpoint unavailable" }, 404);
+  const provision = path === "/functions/v1/cyberdine-staff";
+  const registration = path === "/rest/v1/rpc/dining_registration";
+  if (!scope && !provision && !registration)
+    return reply({ message: "Endpoint unavailable" }, 404);
   const token = req.headers.authorization?.split(" ")[1]?.split(".")[1];
   const uid = token ? JSON.parse(Buffer.from(token, "base64url")).sub : "";
   const operation = queue.then(async () => {
@@ -79,8 +86,61 @@ createServer(async (req, res) => {
         uid,
       ]);
       await db.exec(uid ? "set role authenticated" : "set role anon");
+      if (provision) {
+        try {
+          await db.query("select public.dining_staff('admin',$1::jsonb)", [
+            JSON.stringify({ restaurant: body.restaurant }),
+          ]);
+        } catch {
+          return reply(
+            { error: "Only this restaurant's manager can add staff." },
+            403,
+          );
+        }
+        const email =
+          "cd-" +
+          body.request.replaceAll("-", "").slice(0, 12) +
+          "@staff.cyberdine.example";
+        const id = randomUUID(),
+          password = "Test!" + randomUUID();
+        await db.exec("reset role");
+        await db.query("insert into auth.users values($1,$2)", [id, email]);
+        people.set(email, {
+          id,
+          email,
+          aud: "authenticated",
+          role: "authenticated",
+          app_metadata: {},
+          user_metadata: {},
+          created_at: new Date().toISOString(),
+        });
+        passwords.set(email, password);
+        await db.exec("set role authenticated");
+        await db.query("select public.dining_staff('staff',$1::jsonb)", [
+          JSON.stringify({
+            restaurant: body.restaurant,
+            data: {
+              email,
+              role: body.role,
+              name: body.name,
+              mobile: body.mobile,
+              contact_email: body.contact_email,
+              active: true,
+            },
+          }),
+        ]);
+        return reply({
+          id,
+          username: email.split("@")[0],
+          password,
+          name: body.name,
+          role: body.role,
+        });
+      }
       const result = await db.query(
-        "select public.dining_" + scope + "($1,$2::jsonb) as result",
+        "select public.dining_" +
+          (registration ? "registration" : scope) +
+          "($1,$2::jsonb) as result",
         [body.action, JSON.stringify(body.payload ?? {})],
       );
       reply(result.rows[0].result);

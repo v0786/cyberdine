@@ -1,3 +1,4 @@
+import { RestaurantRegistration } from "./registration";
 import { Portal, GuestEntry } from "./portal";
 import { Connectivity } from "./connectivity";
 import { DemoApp } from "./demo";
@@ -60,7 +61,10 @@ function Login({ session }: { session: Session | null }) {
                 async () => {
                   if (!db) return;
                   const { error } = await db.auth.signInWithPassword({
-                    email: String(p.get("email")).trim(),
+                    email: String(p.get("email")).trim().includes("@")
+                      ? String(p.get("email")).trim()
+                      : String(p.get("email")).trim().toLowerCase() +
+                        "@staff.cyberdine.example",
                     password: String(p.get("password")),
                   });
                   if (error) throw error;
@@ -70,8 +74,14 @@ function Login({ session }: { session: Session | null }) {
           )}
         >
           <label>
-            Email
-            <input name="email" type="email" required autoComplete="username" />
+            Email or staff ID
+            <input
+              name="email"
+              type="text"
+              required
+              autoComplete="username"
+              placeholder="Email or cd-… staff ID"
+            />
           </label>
           <label>
             Password
@@ -267,6 +277,7 @@ createRoot(document.getElementById("root")!).render(
       <Route path="/demo/*" element={<DemoApp />} />
       <Route path="/app" element={<Navigate to="/management" replace />} />
       <Route path="/start" element={<Portal />} />
+      <Route path="/register" element={<RestaurantRegistration />} />
       <Route path="/guest" element={<GuestEntry />} />
       <Route path="/menu/:tableToken" element={<Customer />} />
       <Route path="/*" element={<StaffApp />} />

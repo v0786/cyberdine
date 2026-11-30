@@ -76,6 +76,7 @@ export function Welcome() {
         }}
       >
         <Link to="/start">Open guest, management or kitchen →</Link>
+        <Link to="/register">Register restaurant · ₹499/month</Link>
         <Link to="/login">Staff sign in</Link>
       </div>
       <section ref={hero} className="splash welcome-hero" id="intro">
