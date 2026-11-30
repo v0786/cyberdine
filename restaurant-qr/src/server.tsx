@@ -413,10 +413,10 @@ function TableDetail({
             <Ordering
               floor={floor}
               label="Manual order"
-              save={(items, request) =>
+              save={(items, request, assistance) =>
                 call("manual", {
+                  ...assistance,
                   session: s.id,
-                  physical: true,
                   items,
                   request,
                 })
@@ -538,32 +538,140 @@ function TableDetail({
     </div>
   );
 }
+const assistanceReasons = [
+  ["no_smartphone", "Guest does not have a smartphone"],
+  ["no_internet", "Guest has no internet connection"],
+  ["phone_unavailable", "Guest phone is unavailable or out of battery"],
+  ["needs_help", "Guest needs help understanding the menu"],
+  ["senior_assistance", "Senior guest requested ordering assistance"],
+  ["accessibility", "Guest requested accessibility assistance"],
+  ["language", "Guest needs language assistance"],
+  ["guest_requested", "Guest requested an item or quantity change"],
+  ["unavailable_dish", "Dish is unavailable; guest approved an alternative"],
+  ["other", "Other — explain the reason"],
+] as const;
+type Assistance = {
+  reason_code: string;
+  reason: string;
+  consent_mode: "guest" | "in_person";
+  physical: boolean;
+};
+const emptyAssistance: Assistance = {
+  reason_code: "",
+  reason: "",
+  consent_mode: "guest",
+  physical: false,
+};
+const validAssistance = (a: Assistance) =>
+  !!a.reason_code &&
+  (a.reason_code !== "other" || a.reason.trim().length >= 10) &&
+  (a.consent_mode === "guest" || a.physical);
+function AssistanceFields({
+  value,
+  set,
+}: {
+  value: Assistance;
+  set: (v: Assistance) => void;
+}) {
+  return (
+    <fieldset>
+      <legend>Guest approval and assistance reason</legend>
+      <label>
+        Approval method
+        <select
+          value={value.consent_mode}
+          onChange={(e) =>
+            set({
+              ...value,
+              consent_mode: e.target.value as Assistance["consent_mode"],
+              physical: false,
+            })
+          }
+        >
+          <option value="guest">Guest approves on their phone</option>
+          <option value="in_person">
+            Guest approves in person · send directly to KDS
+          </option>
+        </select>
+      </label>
+      <label>
+        Assistance reason (required)
+        <select
+          required
+          value={value.reason_code}
+          onChange={(e) =>
+            set({ ...value, reason_code: e.target.value, physical: false })
+          }
+        >
+          <option value="">Select a reason</option>
+          {assistanceReasons.map(([code, label]) => (
+            <option key={code} value={code}>
+              {label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        Reason details{" "}
+        {value.reason_code === "other"
+          ? "(required, at least 10 characters)"
+          : "(optional)"}
+        <input
+          maxLength={120}
+          value={value.reason}
+          onChange={(e) =>
+            set({ ...value, reason: e.target.value, physical: false })
+          }
+        />
+      </label>
+      {value.consent_mode === "in_person" ? (
+        <label className="check">
+          <input
+            type="checkbox"
+            checked={value.physical}
+            onChange={(e) => set({ ...value, physical: e.target.checked })}
+          />
+          I read back the dishes, quantities and prices, and the guest approved
+          this order in person
+        </label>
+      ) : (
+        <p>
+          The guest must scan the table QR, enter the PIN and confirm under My
+          orders. Nothing reaches KDS until confirmation and waiter approval.
+        </p>
+      )}
+      <small>
+        A reason records why help was needed. Guest approval is always required.
+      </small>
+    </fieldset>
+  );
+}
 function Ordering({
   floor,
   label,
   initial = [],
   save,
   reload,
-  reason = false,
-  physical = true,
 }: {
   floor: Floor;
   label: string;
   initial?: Selection[];
-  save: (items: Selection[], id: string, reason: string) => Promise<unknown>;
+  save: (
+    items: Selection[],
+    id: string,
+    assistance: Assistance,
+  ) => Promise<unknown>;
   reload: () => void;
-  reason?: boolean;
-  physical?: boolean;
 }) {
   const [items, setItems] = useState(initial),
-    [note, setNote] = useState(""),
-    [check, setCheck] = useState(false),
+    [assistance, setAssistance] = useState<Assistance>(emptyAssistance),
     [success, setSuccess] = useState("");
   const [request, setRequest] = useState(() => crypto.randomUUID());
   const action = useAction(reload);
   const update = (rows: Selection[]) => {
     setItems(rows);
     setRequest(crypto.randomUUID());
+    setAssistance((a) => ({ ...a, physical: false }));
     setSuccess("");
   };
   return (
@@ -573,42 +681,26 @@ function Ordering({
       {success && <p role="status">{success}</p>}
       <MenuPicker catalog={floor} onAdd={(row) => update([...items, row])} />
       <Cart catalog={floor} items={items} set={update} />
-      {reason && (
-        <label>
-          Reason
-          <input
-            required
-            maxLength={250}
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-          />
-        </label>
-      )}
-      {physical && (
-        <label className="check">
-          <input
-            type="checkbox"
-            checked={check}
-            onChange={(e) => setCheck(e.target.checked)}
-          />
-          I confirmed this order with the diners in person
-        </label>
-      )}
+      <AssistanceFields
+        value={assistance}
+        set={(value) => {
+          setAssistance(value);
+          setRequest(crypto.randomUUID());
+        }}
+      />
       <button
-        disabled={
-          !items.length ||
-          action.busy ||
-          (physical && !check) ||
-          (reason && !note.trim())
-        }
+        disabled={!items.length || action.busy || !validAssistance(assistance)}
         onClick={() =>
           void action.run(
-            () => save(items, request, note),
+            () => save(items, request, assistance),
             () => {
               update([]);
-              setCheck(false);
-              setNote("");
-              setSuccess("Order saved.");
+              setAssistance(emptyAssistance);
+              setSuccess(
+                assistance.consent_mode === "guest"
+                  ? "Saved. Waiting for guest approval on their phone."
+                  : "Guest approval recorded. Sent to KDS.",
+              );
             },
           )
         }
@@ -632,7 +724,8 @@ function OrderCard({
   reload: () => void;
 }) {
   const action = useAction(reload),
-    [confirmedVersion, setConfirmedVersion] = useState<number>();
+    [confirmedVersion, setConfirmedVersion] = useState<number>(),
+    [approval, setApproval] = useState<Assistance>(emptyAssistance);
   const session = table.session?.id,
     currency = floor.restaurant.currency;
   const run = (a: string, p: object = {}) =>
@@ -653,13 +746,24 @@ function OrderCard({
             floor={floor}
             label="Save revised order"
             initial={o.items.map((x) => x.selection)}
-            save={(items) => run("edit", { items })}
+            save={(items, _, assistance) =>
+              run("edit", { items, ...assistance })
+            }
             reload={reload}
-            physical={false}
           />
-          {o.confirmed !== o.version ? (
-            <p>Waiting for diner to confirm the revision.</p>
-          ) : (
+          {o.confirmed !== o.version && (
+            <>
+              <p>Waiting for diner to confirm the revision.</p>
+              <AssistanceFields
+                value={approval}
+                set={(value) => {
+                  setApproval(value);
+                  setConfirmedVersion(undefined);
+                }}
+              />
+            </>
+          )}
+          {o.confirmed === o.version && (
             <label className="check">
               <input
                 type="checkbox"
@@ -674,13 +778,22 @@ function OrderCard({
           <button
             disabled={
               action.busy ||
-              confirmedVersion !== o.version ||
-              o.confirmed !== o.version
+              (o.confirmed === o.version
+                ? confirmedVersion !== o.version
+                : approval.consent_mode !== "in_person" ||
+                  !validAssistance(approval))
             }
             onClick={() =>
               void action.run(
-                () => run("approve", { physical: true }),
-                () => setConfirmedVersion(undefined),
+                () =>
+                  run("approve", {
+                    ...(o.confirmed !== o.version ? approval : {}),
+                    physical: true,
+                  }),
+                () => {
+                  setConfirmedVersion(undefined);
+                  setApproval(emptyAssistance);
+                },
               )
             }
           >
@@ -722,15 +835,11 @@ function OrderCard({
               <Ordering
                 floor={floor}
                 label="Send addition"
-                save={(items, _, reason) =>
-                  run("amend", {
-                    kind: "addition",
-                    items,
-                    reason,
-                    physical: true,
-                  })
+                save={(items, request, assistance) =>
+                  assistance.consent_mode === "guest"
+                    ? call("manual", { session, items, request, ...assistance })
+                    : run("amend", { kind: "addition", items, ...assistance })
                 }
-                reason
                 reload={reload}
               />
               <details>
@@ -746,6 +855,9 @@ function OrderCard({
                           line: p.get("line"),
                           quantity: Number(p.get("quantity")),
                           reason: p.get("reason"),
+                          reason_code: p.get("reason_code"),
+                          consent_mode: "in_person",
+                          physical: p.get("physical") === "on",
                         }),
                       );
                   })}
@@ -775,8 +887,23 @@ function OrderCard({
                     />
                   </label>
                   <label>
-                    Reason
-                    <input name="reason" maxLength={250} required />
+                    Assistance reason (required)
+                    <select name="reason_code" required>
+                      <option value="">Select a reason</option>
+                      {assistanceReasons.map(([code, label]) => (
+                        <option key={code} value={code}>
+                          {label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    Reason details (required; at least 10 characters for Other)
+                    <input name="reason" maxLength={120} required />
+                  </label>
+                  <label className="check">
+                    <input name="physical" type="checkbox" required />
+                    The guest approved this cancellation in person
                   </label>
                   <button className="danger" disabled={action.busy}>
                     Send cancellation

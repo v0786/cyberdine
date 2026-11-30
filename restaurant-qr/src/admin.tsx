@@ -883,7 +883,11 @@ type History = {
     entity: string;
     created_at: string;
     actor: string;
-    details: { reason?: string };
+    details: {
+      reason?: string;
+      consent_mode?: string;
+      guest_approval_attested?: boolean;
+    };
   }[];
 };
 function ReportTable({
@@ -996,12 +1000,19 @@ function Reports({
           />
           <ReportTable
             title="Audit log"
-            heads={["When", "Action", "Actor", "Reason"]}
+            heads={["When", "Action", "Actor", "Reason", "Guest approval"]}
             rows={h.audit.map((e) => [
               date(e.created_at),
               e.action,
               e.actor?.slice(0, 8) ?? "Guest",
               e.details.reason ?? "",
+              e.details.consent_mode === "in_person"
+                ? "In person · recorded by waiter"
+                : e.details.consent_mode === "guest"
+                  ? e.action === "guest_confirm"
+                    ? "Confirmed on guest phone"
+                    : "Guest phone approval path"
+                  : "",
             ])}
           />
         </>

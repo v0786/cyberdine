@@ -379,25 +379,33 @@ function MenuPage({ qr }: { qr: string }) {
                     {order.reason && <p>{order.reason}</p>}
                     {order.status === "pending" &&
                       order.version !== order.confirmed && (
-                        <button
-                          disabled={action.busy}
-                          onClick={() =>
-                            void action.run(
-                              () =>
-                                guest("confirm", {
-                                  token,
-                                  id: order.id,
-                                  version: order.version,
-                                }),
-                              () =>
-                                setNotice(
-                                  "Revision confirmed. Your waiter will approve it at the table.",
-                                ),
-                            )
-                          }
-                        >
-                          Confirm revised order
-                        </button>
+                        <div className="notice">
+                          <p>
+                            Your waiter has proposed this order or change.
+                            Review the dishes, quantities and prices above.
+                            Confirm only if you agree, or ask your waiter to
+                            correct it.
+                          </p>
+                          <button
+                            disabled={action.busy}
+                            onClick={() =>
+                              void action.run(
+                                () =>
+                                  guest("confirm", {
+                                    token,
+                                    id: order.id,
+                                    version: order.version,
+                                  }),
+                                () =>
+                                  setNotice(
+                                    "Revision confirmed. Your waiter will approve it at the table.",
+                                  ),
+                              )
+                            }
+                          >
+                            Confirm revised order
+                          </button>
+                        </div>
                       )}
                     {order.tickets.map((t) => (
                       <div key={t.id} className="ticket-guest">

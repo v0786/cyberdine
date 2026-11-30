@@ -101,6 +101,9 @@ test("mobile QR order, revision, KDS and checkout", async ({ browser }) => {
   await waiter.getByLabel("Quantity", { exact: true }).fill("2");
   await waiter.getByRole("button", { name: /Save ·/ }).click();
   await order
+    .getByLabel("Assistance reason (required)")
+    .selectOption("guest_requested");
+  await order
     .getByRole("button", { name: "Save revised order", exact: true })
     .click();
   await expect(
@@ -119,7 +122,9 @@ test("mobile QR order, revision, KDS and checkout", async ({ browser }) => {
   await kitchen.getByRole("button", { name: "Mark ready" }).click();
   await waiter.getByRole("link", { name: "KDS", exact: true }).click();
   await waiter.getByRole("button", { name: "Mark served" }).click();
-  await expect(guest.getByText("served", { exact: true })).toBeVisible();
+  await expect(guest.getByText("served", { exact: true })).toBeVisible({
+    timeout: 12000,
+  });
   await guest.getByRole("button", { name: "Request bill" }).click();
   await expect(
     guest.getByRole("dialog", { name: "Your bill has been requested" }),

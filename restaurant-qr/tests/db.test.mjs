@@ -50,7 +50,18 @@ test("QR to settlement with role and tenant boundaries", async (t) => {
         [action, JSON.stringify(data)],
       )
     ).rows[0].result;
-  const staff = (a, p = {}) => rpc("staff", a, { restaurant: r, ...p });
+  const staff = (a, p = {}) =>
+    rpc("staff", a, {
+      restaurant: r,
+      ...(["manual", "edit", "amend"].includes(a)
+        ? {
+            reason_code: "guest_requested",
+            consent_mode: a === "edit" ? "guest" : "in_person",
+            ...(a === "amend" ? { physical: true } : {}),
+          }
+        : {}),
+      ...p,
+    });
   const guest = (a, p = {}) => rpc("customer", a, p);
   await role(outsider);
   await assert.rejects(staff("floor"), /Staff access/);
@@ -350,6 +361,148 @@ test("QR to settlement with role and tenant boundaries", async (t) => {
         total: 78434,
         rounding: 0,
       });
+      await role(manager);
+    },
+  );
+  await t.test(
+    "assisted orders require a valid reason and real consent path",
+    async () => {
+      await role(manager);
+      const target = admin.tables[9];
+      const assistedQr = (await staff("qr", { id: target.id })).qr;
+      const assistedPin = (await staff("open", { id: target.id, guests: 2 }))
+        .pin;
+      const visit = (await staff("floor")).tables.find(
+        (x) => x.id === target.id,
+      ).session.id;
+      const raw = (a, p) =>
+        rpc("staff", a, { restaurant: r, session: visit, ...p });
+      const proposal = {
+        items,
+        request: randomUUID(),
+        consent_mode: "in_person",
+        physical: true,
+      };
+      await assert.rejects(raw("manual", proposal), /valid assistance reason/);
+      await assert.rejects(
+        raw("manual", { ...proposal, reason_code: "forged" }),
+        /valid assistance reason/,
+      );
+      await assert.rejects(
+        raw("manual", { ...proposal, reason_code: "other", reason: "short" }),
+        /at least 10/,
+      );
+      await assert.rejects(
+        raw("manual", {
+          ...proposal,
+          reason_code: "no_smartphone",
+          physical: false,
+        }),
+        /approval in person/,
+      );
+      const pending = await raw("manual", {
+        ...proposal,
+        consent_mode: "guest",
+        physical: false,
+        reason_code: "needs_help",
+      });
+      assert.equal(pending.pending, true);
+      assert.equal(
+        (await staff("kds")).some((x) => x.order_id === pending.order),
+        false,
+      );
+      await assert.rejects(
+        raw("approve", { id: pending.order, version: 1, physical: true }),
+        /diner/,
+      );
+      await role(null);
+      const access = await guest("join", { qr: assistedQr, pin: assistedPin });
+      assert.equal(
+        (await guest("status", { token: access.token })).orders.some(
+          (x) => x.id === pending.order,
+        ),
+        true,
+      );
+      await assert.rejects(
+        guest("confirm", {
+          token: access.token,
+          id: pending.order,
+          version: 9,
+        }),
+        /changed/,
+      );
+      await guest("confirm", {
+        token: access.token,
+        id: pending.order,
+        version: 1,
+      });
+      await role(manager);
+      await raw("approve", { id: pending.order, version: 1, physical: true });
+      assert.equal(
+        (await staff("kds")).filter((x) => x.order_id === pending.order).length,
+        1,
+      );
+      // Direct changes are atomic, version checked, and cannot use a reason alone as consent.
+      await role(null);
+      const original = await guest("submit", {
+        qr: assistedQr,
+        pin: assistedPin,
+        token: access.token,
+        request: randomUUID(),
+        items,
+      });
+      await role(manager);
+      const edit = {
+        id: original.order,
+        version: 1,
+        items: [{ ...items[0], quantity: 1 }],
+        consent_mode: "in_person",
+        reason_code: "senior_assistance",
+      };
+      await assert.rejects(raw("edit", edit), /approval in person/);
+      await raw("edit", { ...edit, physical: true });
+      await assert.rejects(raw("edit", { ...edit, physical: true }), /changed/);
+      const direct = (await staff("kds")).filter(
+        (x) => x.order_id === original.order,
+      );
+      assert.equal(direct.length, 1);
+      assert.equal(direct[0].items[0].quantity, 1);
+      await assert.rejects(
+        raw("amend", {
+          id: original.order,
+          version: 2,
+          kind: "addition",
+          items,
+          reason_code: "guest_requested",
+          consent_mode: "in_person",
+        }),
+        /approval in person/,
+      );
+      await raw("amend", {
+        id: original.order,
+        version: 2,
+        kind: "addition",
+        items,
+        reason_code: "guest_requested",
+        consent_mode: "in_person",
+        physical: true,
+      });
+      await db.exec("reset role");
+      const audit = (
+        await db.query(
+          "select details from dining.audit where entity=$1 and action='edit'",
+          [original.order],
+        )
+      ).rows[0].details;
+      assert.equal(audit.consent_mode, "in_person");
+      assert.equal(audit.guest_approval_attested, true);
+      assert.equal(audit.before[0].quantity, 2);
+      assert.equal(audit.after[0].quantity, 1);
+      await role(kitchen);
+      await assert.rejects(
+        raw("manual", { ...proposal, reason_code: "no_smartphone" }),
+        /limited/,
+      );
       await role(manager);
     },
   );
