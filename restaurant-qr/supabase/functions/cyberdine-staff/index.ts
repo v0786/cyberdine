@@ -65,15 +65,12 @@ Deno.serve(async (req: Request) => {
       "Cd!" + crypto.randomUUID().replaceAll("-", "").slice(0, 18);
     const { error } = await admin.auth.admin.updateUserById(id, { password });
     if (error) return reply({ error: "Could not reset staff password." }, 400);
-    await userClient.rpc("dining_staff", {
-      action: "staff_password_reset",
-      payload: { restaurant, id },
-    });
+    await userClient.rpc("dining_staff_directory", { action: "log_reset", payload: { restaurant, user_id: id } });
     return reply({
       id,
       username: member.email.split("@")[0],
       password,
-      name: member.name || member.email,
+      name: target.user.user_metadata?.name || member.email,
       role: member.role,
     });
   }
@@ -137,5 +134,8 @@ Deno.serve(async (req: Request) => {
       403,
     );
   }
-  return reply({ id: created.user.id, username, password, name, role });
+  const { error: profileError } = await userClient.rpc("dining_staff_directory", { action: "save", payload: {
+    restaurant, user_id: created.user.id, name, mobile, contact_email,
+  } });
+  return reply({ id: created.user.id, username, password, name, role, ...(profileError ? { warning: "Staff login is ready; contact details could not be saved." } : {}) });
 });

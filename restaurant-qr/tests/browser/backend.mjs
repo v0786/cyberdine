@@ -75,7 +75,8 @@ createServer(async (req, res) => {
   const scope = path.match(/^\/rest\/v1\/rpc\/dining_(staff|customer)$/)?.[1];
   const provision = path === "/functions/v1/cyberdine-staff";
   const registration = path === "/rest/v1/rpc/dining_registration";
-  if (!scope && !provision && !registration)
+  const directory = path === "/rest/v1/rpc/dining_staff_directory";
+  if (!scope && !provision && !registration && !directory)
     return reply({ message: "Endpoint unavailable" }, 404);
   const token = req.headers.authorization?.split(" ")[1]?.split(".")[1];
   const uid = token ? JSON.parse(Buffer.from(token, "base64url")).sub : "";
@@ -129,6 +130,7 @@ createServer(async (req, res) => {
             },
           }),
         ]);
+        await db.query("select public.dining_staff_directory('save',$1::jsonb)", [JSON.stringify({ restaurant: body.restaurant, user_id: id, name: body.name, mobile: body.mobile, contact_email: body.contact_email })]);
         return reply({
           id,
           username: email.split("@")[0],
@@ -139,7 +141,7 @@ createServer(async (req, res) => {
       }
       const result = await db.query(
         "select public.dining_" +
-          (registration ? "registration" : scope) +
+          (directory ? "staff_directory" : registration ? "registration" : scope) +
           "($1,$2::jsonb) as result",
         [body.action, JSON.stringify(body.payload ?? {})],
       );

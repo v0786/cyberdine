@@ -564,10 +564,11 @@ test("QR to settlement with role and tenant boundaries", async (t) => {
           active: true,
         },
       });
-      assert.equal(
-        (await staff("admin")).staff.find((x) => x.user_id === waiter).name,
-        "Test Waiter",
-      );
+      await rpc("staff_directory", "save", { restaurant: r, user_id: waiter, name: "Test Waiter", mobile: "+919876543210", contact_email: "" });
+      const directory = await rpc("staff_directory", "list", { restaurant: r });
+      assert.equal(directory.find((x) => x.user_id === waiter).name, "Test Waiter");
+      await role(kitchen);
+      await assert.rejects(rpc("staff_directory", "list", { restaurant: r }), /manager access/);
       await role(kitchen);
       await assert.rejects(
         staff("staff", {

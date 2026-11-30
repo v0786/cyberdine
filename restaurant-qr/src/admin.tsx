@@ -30,7 +30,15 @@ export function Admin({ member }: { member: Membership }) {
     (a, p = {}) => staffRPC(member)(a, p),
     [member],
   );
-  const load = useCallback(() => call<AdminData>("admin"), [call]);
+  const load = useCallback(async () => {
+    const workspace = await call<AdminData>("admin");
+    if (!db) return workspace;
+    const { data: directory, error } = await db.rpc("dining_staff_directory", { action: "list", payload: { restaurant: member.id } });
+    if (error) throw error;
+    return { ...workspace, staff: workspace.staff.map((profile) => ({
+      ...profile, ...(directory as Partial<Profile>[]).find((entry) => entry.user_id === profile.user_id),
+    })) };
+  }, [call, member.id]);
   const q = useQuery(load, member.id, 30000, {
     cacheKey: "admin:" + member.role,
     staleTime: 15000,
@@ -814,6 +822,7 @@ function TableEditor({
   );
 }
 type StaffCredentials = {
+  warning?: string;
   username: string;
   password: string;
   name: string;
@@ -850,6 +859,7 @@ function Credentials({
       <p>
         {value.name} · {value.role}
       </p>
+      <ErrorNote>{value.warning}</ErrorNote>
       <label>
         Staff ID
         <input readOnly value={value.username} />
