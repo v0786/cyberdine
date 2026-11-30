@@ -30,6 +30,27 @@ test("mobile QR order, revision, KDS and checkout", async ({ browser }) => {
     .getByRole("link", { name: "Open menu" })
     .getAttribute("href");
   expect(path).toMatch(/\/menu\/[a-f0-9]{48}$/);
+  await guest.goto(path!);
+  const welcome = guest.getByRole("dialog", { name: "Welcome to Table 01" });
+  await expect(welcome).toContainText("ask your waiter to open your table");
+  await welcome.getByRole("button", { name: "Browse menu" }).click();
+  await guest
+    .locator("article")
+    .filter({
+      has: guest.getByRole("heading", { name: "Paneer Tikka", exact: true }),
+    })
+    .getByRole("button", { name: "Add", exact: true })
+    .click();
+  await guest.getByRole("button", { name: /Save ·/ }).click();
+  await guest.getByRole("button", { name: /View cart/ }).click();
+  await guest.getByLabel("4-digit table PIN").fill("1234");
+  await guest.getByRole("button", { name: "Send to waiter" }).click();
+  const unopened = guest.getByRole("dialog", {
+    name: "Ask your waiter to open this table",
+  });
+  await expect(unopened).toContainText("Your cart is saved");
+  await unopened.getByRole("button", { name: "Got it" }).click();
+  await expect(guest.getByRole("heading", { name: "Your cart" })).toBeVisible();
   await login(waiter, "waiter");
   await waiter.getByRole("button", { name: "Scan a table" }).click();
   await expect(waiter.getByRole("alert")).toContainText("Camera unavailable");
@@ -42,6 +63,10 @@ test("mobile QR order, revision, KDS and checkout", async ({ browser }) => {
     kitchen.getByText("No approved tickets right now."),
   ).toBeVisible();
   await guest.goto(path!);
+  await guest
+    .getByRole("dialog")
+    .getByRole("button", { name: "Browse menu" })
+    .click();
   await expect(
     guest.getByRole("heading", { name: "{ RESTAURANT NAME }" }),
   ).toBeVisible();
@@ -59,6 +84,11 @@ test("mobile QR order, revision, KDS and checkout", async ({ browser }) => {
   await expect(guest.getByRole("alert")).toContainText("Incorrect table PIN");
   await guest.getByLabel("4-digit table PIN").fill(pin);
   await guest.getByRole("button", { name: "Send to waiter" }).click();
+  const thanks = guest.getByRole("dialog", {
+    name: "Thank you for your order!",
+  });
+  await expect(thanks).toContainText("after your waiter approves it");
+  await thanks.getByRole("button", { name: "View my order" }).click();
   await expect(
     guest.getByText("pending waiter approval", { exact: true }),
   ).toBeVisible();
@@ -91,6 +121,13 @@ test("mobile QR order, revision, KDS and checkout", async ({ browser }) => {
   await waiter.getByRole("button", { name: "Mark served" }).click();
   await expect(guest.getByText("served", { exact: true })).toBeVisible();
   await guest.getByRole("button", { name: "Request bill" }).click();
+  await expect(
+    guest.getByRole("dialog", { name: "Your bill has been requested" }),
+  ).toBeVisible();
+  await guest
+    .getByRole("dialog")
+    .getByRole("button", { name: "Got it" })
+    .click();
   await waiter.getByRole("link", { name: "Management", exact: true }).click();
   await waiter.getByRole("link", { name: "Bills", exact: true }).click();
   await waiter.getByRole("button", { name: "Finalize bill" }).click();

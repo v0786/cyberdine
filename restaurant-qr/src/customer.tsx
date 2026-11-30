@@ -17,6 +17,7 @@ import {
   ErrorNote,
   Lines,
   MenuPicker,
+  Modal,
   StatusLabel,
   submit,
   TotalsView,
@@ -39,6 +40,9 @@ function MenuPage({ qr }: { qr: string }) {
   const [items, setItems] = useState<Selection[]>([]);
   const [tab, setTab] = useState<"menu" | "cart" | "orders">("menu");
   const [notice, setNotice] = useState("");
+  const [popup, setPopup] = useState<
+    "welcome" | "ordered" | "waiter" | "bill" | "closed" | null
+  >("welcome");
   const request = useRef(crypto.randomUUID());
   const save = (value: string) => {
     try {
@@ -99,6 +103,63 @@ function MenuPage({ qr }: { qr: string }) {
   return (
     <>
       <Connectivity />
+      {popup && (
+        <Modal
+          title={
+            popup === "welcome"
+              ? `Welcome to ${catalog.table}`
+              : popup === "ordered"
+                ? "Thank you for your order!"
+                : popup === "closed"
+                  ? "Ask your waiter to open this table"
+                  : popup === "bill"
+                    ? "Your bill has been requested"
+                    : "Your waiter has been notified"
+          }
+          onClose={() => setPopup(null)}
+        >
+          <p className="eyebrow">
+            {catalog.table} · {catalog.restaurant.name}
+          </p>
+          <p>
+            {popup === "welcome"
+              ? "Before ordering, ask your waiter to open your table and share your 4-digit table PIN. If you already have your PIN, you’re ready to order."
+              : popup === "ordered"
+                ? "Your order has been sent to your waiter for confirmation. It will reach the kitchen after your waiter approves it."
+                : popup === "closed"
+                  ? "Your table is not open for ordering yet. Please ask your waiter to open it and give you the table PIN. Your cart is saved while you wait."
+                  : popup === "bill"
+                    ? "Your waiter will bring your bill to the table."
+                    : "Please stay at your table. Your waiter will assist you shortly."}
+          </p>
+          <div className="actions">
+            <button
+              autoFocus
+              onClick={() => {
+                if (popup === "ordered") setTab("orders");
+                setPopup(null);
+              }}
+            >
+              {popup === "ordered"
+                ? "View my order"
+                : popup === "welcome"
+                  ? "Browse menu"
+                  : "Got it"}
+            </button>
+            {popup === "ordered" && (
+              <button
+                className="secondary"
+                onClick={() => {
+                  setTab("menu");
+                  setPopup(null);
+                }}
+              >
+                Back to menu
+              </button>
+            )}
+          </div>
+        </Modal>
+      )}
       <header className="hero">
         <div className="shell">
           <p className="eyebrow">{catalog.table}</p>
@@ -165,15 +226,27 @@ function MenuPage({ qr }: { qr: string }) {
                       async () => {
                         // Establish a credential before submitting so a lost response can be retried safely.
                         const pin = String(data.get("pin"));
-                        const access =
-                          token ||
-                          (await guest<{ token: string }>("join", {
-                            qr,
-                            pin,
-                          }).then((x) => {
-                            save(x.token);
-                            return x.token;
-                          }));
+                        let access: string;
+                        try {
+                          access =
+                            token ||
+                            (await guest<{ token: string }>("join", {
+                              qr,
+                              pin,
+                            }).then((x) => {
+                              save(x.token);
+                              return x.token;
+                            }));
+                        } catch (error) {
+                          if (
+                            error instanceof Error &&
+                            error.message.includes(
+                              "Ask your waiter to open this table",
+                            )
+                          )
+                            setPopup("closed");
+                          throw error;
+                        }
                         return guest<{ token: string; order: string }>(
                           "submit",
                           {
@@ -190,6 +263,7 @@ function MenuPage({ qr }: { qr: string }) {
                         update([]);
                         setNotice("Order sent to your waiter for approval.");
                         setTab("orders");
+                        setPopup("ordered");
                       },
                     );
                   })}
@@ -262,12 +336,14 @@ function MenuPage({ qr }: { qr: string }) {
                         onClick={() =>
                           void action.run(
                             () => guest("request", { token, kind }),
-                            () =>
+                            () => {
                               setNotice(
                                 kind === "bill"
                                   ? "Bill requested."
                                   : "Your waiter was notified.",
-                              ),
+                              );
+                              setPopup(kind);
+                            },
                           )
                         }
                       >
