@@ -512,6 +512,17 @@ test("QR to settlement with role and tenant boundaries", async (t) => {
       const details = {
         type: "company",
         company_name: "Test Hospitality",
+        business_type: "sole_proprietor",
+        payments: {
+          gateway: "not_yet",
+          account_email: "",
+          settlement_scope: "company",
+        },
+        consent: {
+          authorized: true,
+          direct_settlement: true,
+          subscription: true,
+        },
         owner_name: "Test Owner",
         email: "owner@example.test",
         mobile: "+919876543210",
@@ -543,6 +554,69 @@ test("QR to settlement with role and tenant boundaries", async (t) => {
       assert.equal(saved.status, "pending_payment");
       assert.equal(saved.monthly_price, 49900);
       assert.equal(saved.payment_available, false);
+      assert.equal(saved.payment_setup_status, "not_connected");
+      await assert.rejects(
+        rpc("registration", "save", {
+          details: {
+            ...details,
+            consent: { ...details.consent, direct_settlement: false },
+          },
+        }),
+        /acknowledgements/,
+      );
+      await assert.rejects(
+        rpc("registration", "save", {
+          details: {
+            ...details,
+            payments: { ...details.payments, gateway: "razorpay" },
+          },
+        }),
+        /gateway account email/,
+      );
+      await assert.rejects(
+        rpc("registration", "save", {
+          details: {
+            ...details,
+            branches: [{ ...details.branches[0], fssai: "123" }],
+          },
+        }),
+        /FSSAI/,
+      );
+      await assert.rejects(
+        rpc("registration", "save", {
+          details: {
+            ...details,
+            branches: [{ ...details.branches[0], tables: "1000" }],
+          },
+        }),
+        /table count/,
+      );
+      const configured = await rpc("registration", "save", {
+        details: {
+          ...details,
+          payments: {
+            gateway: "razorpay",
+            account_email: "gateway@example.test",
+            settlement_scope: "branch",
+            verified: true,
+            secret_key: "must-not-save",
+          },
+          bank_number: "must-not-save",
+          payment_setup_status: "verified",
+        },
+        status: "active",
+      });
+      assert.equal(configured.status, "pending_payment");
+      assert.equal(configured.payment_setup_status, "not_connected");
+      assert.equal(
+        configured.details.payments.account_email,
+        "gateway@example.test",
+      );
+      assert.equal(configured.details.payments.secret_key, undefined);
+      assert.equal(configured.details.payments.verified, undefined);
+      assert.equal(configured.details.bank_number, undefined);
+      assert.ok(configured.details.consent.accepted_at);
+      assert.equal(configured.details.consent.version, "2026-12-02");
       assert.equal(
         (await rpc("registration", "save", { details })).id,
         saved.id,
@@ -564,11 +638,23 @@ test("QR to settlement with role and tenant boundaries", async (t) => {
           active: true,
         },
       });
-      await rpc("staff_directory", "save", { restaurant: r, user_id: waiter, name: "Test Waiter", mobile: "+919876543210", contact_email: "" });
+      await rpc("staff_directory", "save", {
+        restaurant: r,
+        user_id: waiter,
+        name: "Test Waiter",
+        mobile: "+919876543210",
+        contact_email: "",
+      });
       const directory = await rpc("staff_directory", "list", { restaurant: r });
-      assert.equal(directory.find((x) => x.user_id === waiter).name, "Test Waiter");
+      assert.equal(
+        directory.find((x) => x.user_id === waiter).name,
+        "Test Waiter",
+      );
       await role(kitchen);
-      await assert.rejects(rpc("staff_directory", "list", { restaurant: r }), /manager access/);
+      await assert.rejects(
+        rpc("staff_directory", "list", { restaurant: r }),
+        /manager access/,
+      );
       await role(kitchen);
       await assert.rejects(
         staff("staff", {

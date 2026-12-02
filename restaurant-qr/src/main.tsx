@@ -274,10 +274,14 @@ createRoot(document.getElementById("root")!).render(
   <BrowserRouter>
     <Routes>
       <Route path="/" element={<Welcome />} />
+      <Route
+        path="/demo/onboarding"
+        element={<RestaurantRegistration key="preview" preview />}
+      />
       <Route path="/demo/*" element={<DemoApp />} />
       <Route path="/app" element={<Navigate to="/management" replace />} />
       <Route path="/start" element={<Portal />} />
-      <Route path="/register" element={<RestaurantRegistration />} />
+      <Route path="/register" element={<RestaurantRegistration key="real" />} />
       <Route path="/guest" element={<GuestEntry />} />
       <Route path="/menu/:tableToken" element={<Customer />} />
       <Route path="/*" element={<StaffApp />} />

@@ -42,6 +42,8 @@ export function Portal() {
         sign in with their assigned accounts.
       </p>
       <div className="actions">
+        <Link to="/register">Register your restaurant · ₹499/month</Link>
+        <Link to="/demo/onboarding">Preview restaurant setup</Link>
         <Link to="/demo/menu">Try the browser-only demo</Link>
         <Link to="/">Restaurant welcome</Link>
       </div>
