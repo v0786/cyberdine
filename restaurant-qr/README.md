@@ -107,3 +107,20 @@ Deploy `supabase/functions/cyberdine-staff/index.ts` with JWT gateway verificati
 **Payment and activation remain pending configuration.** The ₹499 monthly plan is displayed, but there is no connected payment merchant, no live checkout, no recurring mandate, and no unpaid tenant activation. The UI explicitly marks payment unavailable and registration inactive. Confirm whether multi-branch billing is ₹499 per branch or per company, connect the chosen merchant account, then implement verified payment/webhook activation before accepting payments. Client-supplied status and price cannot activate a registration or override the fixed 49900-paise plan field. Existing restaurant demo operations are unaffected by registration drafts.
 
 Staff directory names/contact details and password-reset audit entries use the dedicated manager-only `dining_staff_directory` RPC. The onboarding migration creates only new tables and narrowly scoped APIs; it does not replace the shared ordering function.
+
+### Restaurant onboarding (`/register`)
+
+The owner signs up (and verifies their email when enabled) or signs in, then completes four steps:
+
+1. Business: single restaurant or company, company name, legal structure, owner name, business email, Indian mobile and optional GSTIN.
+2. Branches: restaurant name, address, city, state and PIN; optional branch mobile, table count and 14-digit FSSAI number. Companies can add up to 100 branches.
+3. Payments: existing gateway or setup later, gateway account email when applicable, and a company-wide or per-branch settlement preference. Food bills are intended to go directly to the restaurant; the Cyberdine subscription is separate.
+4. Review: edit earlier steps, acknowledge the payment arrangement and confirm saving. Return to `/register` to view progress or edit an unpaid registration.
+
+The owner-only `dining_registration` RPC validates input, stores only allowed fields, records acknowledgement time/version and ignores caller-supplied activation or verification flags. Unpaid registration does not provision restaurant/staff access. No bank numbers, KYC documents or gateway secrets are collected by this form.
+
+**Release:** apply `20261202041159_restaurant_payment_onboarding.sql` after the existing migrations, then release the updated frontend. Existing saved registrations remain readable; editing adds the new setup details and acknowledgements. Older frontend versions cannot save after this migration because the new fields are required, so deploy them together. To roll back, restore the previous `dining_registration` definition and frontend; existing JSON records remain intact.
+
+**Payment availability:** this release prepares onboarding only. It does not connect a gateway, create a subscription, authorize auto-renewals, perform KYC, collect guest payments or settle funds. The displayed ₹499 is the base monthly plan; multi-branch pricing is left for confirmation. Gateway onboarding/connection, server-owned account mapping, verified webhooks, subscription activation and live acceptance tests remain required before enabling real checkout. Never treat an entered gateway email as a verified merchant account.
+
+**Frontend preview:** `/demo/onboarding` walks through the same four screens without an owner account. “Use sample restaurant” fills fictional details; finishing the preview only updates memory in the current tab. This route never calls registration/auth APIs or enables checkout. The preview is marked on screen and links to `/register` for real signup. Desktop uses a fixed-in-view plan panel beside the form; mobile stacks the plan above the steps. The `/start` portal links to both registration and the preview.
